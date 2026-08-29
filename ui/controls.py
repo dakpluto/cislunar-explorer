@@ -2,8 +2,10 @@
 
 import math
 
+import numpy as np
 from direct.gui.DirectGui import DirectLabel, DirectSlider
 from direct.showbase.DirectObject import DirectObject
+from panda3d.core import TextNode
 
 
 class OrbitCamera(DirectObject):
@@ -97,3 +99,22 @@ class OrbitShapeSliders:
     def _refresh_labels(self):
         self.altitude_label["text"] = f"Altitude: {self.altitude_slider['value']:.0f} km"
         self.eccentricity_label["text"] = f"Eccentricity: {self.eccentricity_slider['value']:.2f}"
+
+
+class TelemetryHUD:
+    """Live position/velocity/altitude readout for the tracked satellite."""
+
+    def __init__(self, body_radius_km):
+        self.body_radius_km = body_radius_km
+        self.label = DirectLabel(
+            text="", scale=0.045, pos=(1.28, 0, 0.92), text_fg=(1, 1, 1, 1),
+            text_align=TextNode.ARight, frameColor=(0, 0, 0, 0),
+        )
+
+    def update(self, r_km, v_km_s):
+        altitude = np.linalg.norm(r_km) - self.body_radius_km
+        self.label["text"] = (
+            f"Position (km):  x={r_km[0]:9.1f}  y={r_km[1]:9.1f}  z={r_km[2]:9.1f}\n"
+            f"Velocity (km/s): x={v_km_s[0]:7.3f}  y={v_km_s[1]:7.3f}  z={v_km_s[2]:7.3f}\n"
+            f"Altitude: {altitude:.1f} km"
+        )

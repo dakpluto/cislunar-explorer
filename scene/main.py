@@ -9,7 +9,7 @@ from physics.constants import EARTH_MU, EARTH_RADIUS
 from physics.kepler import elements_to_state, true_anomaly_at_time
 from scene.earth import make_earth
 from scene.satellite import Satellite
-from ui.controls import OrbitCamera, OrbitShapeSliders
+from ui.controls import OrbitCamera, OrbitShapeSliders, TelemetryHUD
 
 KM_TO_UNITS = 1.0 / 1000.0  # 1 scene unit = 1000 km
 GEO_ALTITUDE_A = 42164.0  # km, circular geostationary radius
@@ -68,6 +68,8 @@ class CislunarExplorer(ShowBase):
             on_change=self._on_orbit_shape_changed,
         )
 
+        self.telemetry = TelemetryHUD(EARTH_RADIUS)
+
         self.taskMgr.add(self._update_satellite, "update_satellite")
 
     def _rebuild_ring(self, a, e):
@@ -95,6 +97,7 @@ class CislunarExplorer(ShowBase):
     def _update_satellite(self, task):
         dt_sim = ClockObject.getGlobalClock().getDt() * TIME_SCALE
         self.satellite.update(dt_sim)
+        self.telemetry.update(self.satellite.r_km, self.satellite.v_km_s)
         return task.cont
 
     def _setup_lighting(self):
