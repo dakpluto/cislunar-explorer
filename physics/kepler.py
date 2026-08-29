@@ -35,6 +35,35 @@ def orbital_period(a, mu):
     return 2 * np.pi * np.sqrt(a**3 / mu)
 
 
+def true_anomaly_at_time(a, e, mu, nu0, dt):
+    """True anomaly (rad) after advancing dt seconds from true anomaly nu0."""
+    n = np.sqrt(mu / a**3)
+    E0 = _true_to_eccentric(nu0, e)
+    M0 = E0 - e * np.sin(E0)
+    M = M0 + n * dt
+    E = _solve_kepler_equation(M, e)
+    return _eccentric_to_true(E, e)
+
+
+def _true_to_eccentric(nu, e):
+    return 2 * np.arctan2(np.sqrt(1 - e) * np.sin(nu / 2), np.sqrt(1 + e) * np.cos(nu / 2))
+
+
+def _eccentric_to_true(E, e):
+    return 2 * np.arctan2(np.sqrt(1 + e) * np.sin(E / 2), np.sqrt(1 - e) * np.cos(E / 2))
+
+
+def _solve_kepler_equation(M, e, tol=1e-10, max_iter=50):
+    """Solve M = E - e*sin(E) for E via Newton-Raphson."""
+    E = M
+    for _ in range(max_iter):
+        delta = (E - e * np.sin(E) - M) / (1 - e * np.cos(E))
+        E -= delta
+        if abs(delta) < tol:
+            break
+    return E
+
+
 def _perifocal_to_inertial(raan, i, argp):
     """Rotation matrix from the perifocal frame to the inertial frame."""
     cr, sr = np.cos(raan), np.sin(raan)

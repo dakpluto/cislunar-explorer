@@ -1,15 +1,18 @@
-"""Panda3D app entry point — Milestone 2: static Earth + orbit ring."""
+"""Panda3D app entry point — Milestone 3: Earth, orbit ring, and a satellite
+animated in real time by the physics core."""
 
 import numpy as np
 from direct.showbase.ShowBase import ShowBase
-from panda3d.core import AmbientLight, DirectionalLight, LineSegs, NodePath
+from panda3d.core import AmbientLight, ClockObject, DirectionalLight, LineSegs, NodePath
 
 from physics.constants import EARTH_MU, EARTH_RADIUS
 from physics.kepler import elements_to_state
 from scene.earth import make_earth
+from scene.satellite import Satellite
 
 KM_TO_UNITS = 1.0 / 1000.0  # 1 scene unit = 1000 km
 GEO_ALTITUDE_A = 42164.0  # km, circular geostationary radius
+TIME_SCALE = 2000.0  # simulated seconds per real second
 
 
 def make_orbit_ring(a, e, i, raan, argp, mu, segments=180, color=(1, 1, 0, 1)):
@@ -45,11 +48,24 @@ class CislunarExplorer(ShowBase):
         )
         orbit_ring.reparentTo(self.render)
 
+        self.satellite = Satellite(
+            a=GEO_ALTITUDE_A, e=0.0, i=0.0, raan=0.0, argp=0.0, nu0=0.0,
+            mu=EARTH_MU, km_to_units=KM_TO_UNITS,
+        )
+        self.satellite.node.reparentTo(self.render)
+
         self._setup_lighting()
 
         camera_distance = GEO_ALTITUDE_A * KM_TO_UNITS * 2.2
         self.camera.setPos(camera_distance, -camera_distance, camera_distance * 0.6)
         self.camera.lookAt(0, 0, 0)
+
+        self.taskMgr.add(self._update_satellite, "update_satellite")
+
+    def _update_satellite(self, task):
+        dt_sim = ClockObject.getGlobalClock().getDt() * TIME_SCALE
+        self.satellite.update(dt_sim)
+        return task.cont
 
     def _setup_lighting(self):
         ambient = AmbientLight("ambient")
