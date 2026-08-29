@@ -101,6 +101,31 @@ class OrbitShapeSliders:
         self.eccentricity_label["text"] = f"Eccentricity: {self.eccentricity_slider['value']:.2f}"
 
 
+class TimeScaleSlider:
+    """Slider to slow down, pause, or speed up simulated time."""
+
+    def __init__(self, time_scale_range, initial_time_scale, on_change):
+        self._on_change = on_change
+
+        self.label = DirectLabel(
+            text="", scale=0.05, pos=(-1.2, 0, -0.85), text_fg=(1, 1, 1, 1),
+            frameColor=(0, 0, 0, 0),
+        )
+        self.slider = DirectSlider(
+            range=time_scale_range, value=initial_time_scale, pageSize=100,
+            pos=(-1.0, 0, -0.92), scale=0.3, command=self._changed,
+        )
+
+        self._refresh_label()
+
+    def _changed(self):
+        self._refresh_label()
+        self._on_change(self.slider["value"])
+
+    def _refresh_label(self):
+        self.label["text"] = f"Time scale: {self.slider['value']:.0f}x"
+
+
 class TelemetryHUD:
     """Live position/velocity/altitude readout for the tracked satellite."""
 

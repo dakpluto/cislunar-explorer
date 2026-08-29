@@ -9,14 +9,15 @@ from physics.constants import EARTH_MU, EARTH_RADIUS
 from physics.kepler import elements_to_state, true_anomaly_at_time
 from scene.earth import make_earth
 from scene.satellite import Satellite
-from ui.controls import OrbitCamera, OrbitShapeSliders, TelemetryHUD
+from ui.controls import OrbitCamera, OrbitShapeSliders, TelemetryHUD, TimeScaleSlider
 
 KM_TO_UNITS = 1.0 / 1000.0  # 1 scene unit = 1000 km
 GEO_ALTITUDE_A = 42164.0  # km, circular geostationary radius
-TIME_SCALE = 2000.0  # simulated seconds per real second
+DEFAULT_TIME_SCALE = 2000.0  # simulated seconds per real second
 
 ALTITUDE_RANGE = (500.0, 50000.0)  # km above Earth's surface
 ECCENTRICITY_RANGE = (0.0, 0.8)
+TIME_SCALE_RANGE = (0.0, 20000.0)  # 0 = paused
 
 
 def make_orbit_ring(a, e, i, raan, argp, mu, segments=180, color=(1, 1, 0, 1)):
@@ -70,7 +71,15 @@ class CislunarExplorer(ShowBase):
 
         self.telemetry = TelemetryHUD(EARTH_RADIUS)
 
+        self.time_scale = DEFAULT_TIME_SCALE
+        self.time_slider = TimeScaleSlider(
+            TIME_SCALE_RANGE, DEFAULT_TIME_SCALE, self._on_time_scale_changed,
+        )
+
         self.taskMgr.add(self._update_satellite, "update_satellite")
+
+    def _on_time_scale_changed(self, time_scale):
+        self.time_scale = time_scale
 
     def _rebuild_ring(self, a, e):
         if self.orbit_ring is not None:
@@ -95,7 +104,7 @@ class CislunarExplorer(ShowBase):
         self._rebuild_ring(a, eccentricity)
 
     def _update_satellite(self, task):
-        dt_sim = ClockObject.getGlobalClock().getDt() * TIME_SCALE
+        dt_sim = ClockObject.getGlobalClock().getDt() * self.time_scale
         self.satellite.update(dt_sim)
         self.telemetry.update(self.satellite.r_km, self.satellite.v_km_s)
         return task.cont
