@@ -65,40 +65,71 @@ class OrbitCamera(DirectObject):
         self.base.camera.lookAt(*self.target)
 
 
-class OrbitShapeSliders:
-    """Altitude/eccentricity sliders that reshape an orbit live via on_change."""
+class LabeledSlider:
+    """A DirectSlider with a text label above it showing its current value."""
 
-    def __init__(self, altitude_range, eccentricity_range, initial_altitude,
-                 initial_eccentricity, on_change):
+    def __init__(self, pos, value_range, value, format_value, on_change, page_size=None):
+        self._format_value = format_value
         self._on_change = on_change
 
-        self.altitude_label = DirectLabel(
-            text="", scale=0.05, pos=(-1.2, 0, 0.9), text_fg=(1, 1, 1, 1),
+        label_pos = (pos[0], pos[1], pos[2] + 0.07)
+        self.label = DirectLabel(
+            text="", scale=0.045, pos=label_pos, text_fg=(1, 1, 1, 1),
             frameColor=(0, 0, 0, 0),
         )
-        self.altitude_slider = DirectSlider(
-            range=altitude_range, value=initial_altitude, pageSize=1000,
-            pos=(-1.0, 0, 0.83), scale=0.3, command=self._changed,
+        self.slider = DirectSlider(
+            range=value_range, value=value,
+            pageSize=page_size or (value_range[1] - value_range[0]) / 20,
+            pos=pos, scale=0.28, command=self._changed,
         )
+        self._refresh_label()
 
-        self.eccentricity_label = DirectLabel(
-            text="", scale=0.05, pos=(-1.2, 0, 0.72), text_fg=(1, 1, 1, 1),
-            frameColor=(0, 0, 0, 0),
-        )
-        self.eccentricity_slider = DirectSlider(
-            range=eccentricity_range, value=initial_eccentricity, pageSize=0.05,
-            pos=(-1.0, 0, 0.65), scale=0.3, command=self._changed,
-        )
-
-        self._refresh_labels()
+    @property
+    def value(self):
+        return self.slider["value"]
 
     def _changed(self):
-        self._refresh_labels()
-        self._on_change(self.altitude_slider["value"], self.eccentricity_slider["value"])
+        self._refresh_label()
+        self._on_change()
 
-    def _refresh_labels(self):
-        self.altitude_label["text"] = f"Altitude: {self.altitude_slider['value']:.0f} km"
-        self.eccentricity_label["text"] = f"Eccentricity: {self.eccentricity_slider['value']:.2f}"
+    def _refresh_label(self):
+        self.label["text"] = self._format_value(self.value)
+
+
+# (key, label format string, (min, max), default)
+ORBIT_ELEMENT_SPECS = [
+    ("a", "Semi-major axis: {:.0f} km", (6878.0, 56378.0), 42164.0),
+    ("e", "Eccentricity: {:.2f}", (0.0, 0.8), 0.0),
+    ("i", "Inclination: {:.1f} deg", (0.0, 180.0), 0.0),
+    ("raan", "RAAN (Omega): {:.1f} deg", (0.0, 360.0), 0.0),
+    ("argp", "Arg. of periapsis (omega): {:.1f} deg", (0.0, 360.0), 0.0),
+    ("nu", "True anomaly (nu): {:.1f} deg", (0.0, 360.0), 0.0),
+]
+
+
+class OrbitElementSliders:
+    """Sliders for all 6 classical orbital elements, live-updating an orbit."""
+
+    def __init__(self, on_change, defaults=None, top=0.95, spacing=0.14):
+        defaults = defaults or {}
+        self._on_change = on_change
+        self._sliders = {}
+
+        z = top
+        for key, fmt, value_range, default in ORBIT_ELEMENT_SPECS:
+            self._sliders[key] = LabeledSlider(
+                pos=(-1.0, 0, z), value_range=value_range,
+                value=defaults.get(key, default),
+                format_value=fmt.format, on_change=self._changed,
+            )
+            z -= spacing
+
+    def _changed(self):
+        self._on_change(self.values)
+
+    @property
+    def values(self):
+        return {key: slider.value for key, slider in self._sliders.items()}
 
 
 class TimeScaleSlider:
@@ -106,24 +137,14 @@ class TimeScaleSlider:
 
     def __init__(self, time_scale_range, initial_time_scale, on_change):
         self._on_change = on_change
-
-        self.label = DirectLabel(
-            text="", scale=0.05, pos=(-1.2, 0, -0.85), text_fg=(1, 1, 1, 1),
-            frameColor=(0, 0, 0, 0),
+        self._slider = LabeledSlider(
+            pos=(-1.0, 0, -0.92), value_range=time_scale_range,
+            value=initial_time_scale, format_value="Time scale: {:.0f}x".format,
+            on_change=self._changed, page_size=100,
         )
-        self.slider = DirectSlider(
-            range=time_scale_range, value=initial_time_scale, pageSize=100,
-            pos=(-1.0, 0, -0.92), scale=0.3, command=self._changed,
-        )
-
-        self._refresh_label()
 
     def _changed(self):
-        self._refresh_label()
-        self._on_change(self.slider["value"])
-
-    def _refresh_label(self):
-        self.label["text"] = f"Time scale: {self.slider['value']:.0f}x"
+        self._on_change(self._slider.value)
 
 
 class TelemetryHUD:
