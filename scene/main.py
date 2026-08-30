@@ -106,7 +106,7 @@ class CislunarExplorer(ShowBase):
         )
 
         self.telemetry = TelemetryHUD(EARTH_RADIUS)
-        self.lagrange_legend = LagrangePointLegend()
+        self.lagrange_legend = LagrangePointLegend(on_toggle=self._on_lagrange_toggle)
 
         self.time_scale = DEFAULT_TIME_SCALE
         self.time_slider = TimeScaleSlider(
@@ -117,6 +117,13 @@ class CislunarExplorer(ShowBase):
 
     def _on_time_scale_changed(self, time_scale):
         self.time_scale = time_scale
+
+    def _on_lagrange_toggle(self, name, visible):
+        marker = self.l_point_markers[name]
+        if visible:
+            marker.show()
+        else:
+            marker.hide()
 
     def _update_synodic_frame(self):
         self.moon.setPos(*(_rotate_z(self._moon_km, self.synodic_theta) * KM_TO_UNITS))

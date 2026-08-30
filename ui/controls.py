@@ -3,7 +3,7 @@
 import math
 
 import numpy as np
-from direct.gui.DirectGui import DirectEntry, DirectLabel, DirectSlider
+from direct.gui.DirectGui import DirectButton, DirectEntry, DirectLabel, DirectSlider
 from direct.showbase.DirectObject import DirectObject
 from panda3d.core import Point3, TextNode, Vec3
 
@@ -234,14 +234,30 @@ LAGRANGE_POINT_COLORS = {
 }
 
 
-class LagrangePointLegend:
-    """Static legend mapping each Lagrange point marker to its color."""
+LAGRANGE_POINT_DIM_COLOR = (0.4, 0.4, 0.4, 1)
 
-    def __init__(self, pos=(1.28, 0, 0.6), spacing=0.06):
+
+class LagrangePointLegend:
+    """Legend mapping each Lagrange point marker to its color; click a name to
+    toggle that marker on/off via on_toggle(name, visible)."""
+
+    def __init__(self, on_toggle, pos=(1.28, 0, 0.6), spacing=0.06):
+        self._on_toggle = on_toggle
+        self._visible = {name: True for name in LAGRANGE_POINT_COLORS}
+        self._buttons = {}
+
         z = pos[2]
         for name, color in LAGRANGE_POINT_COLORS.items():
-            DirectLabel(
+            self._buttons[name] = DirectButton(
                 text=name, scale=0.045, pos=(pos[0], pos[1], z),
-                text_fg=color, text_align=TextNode.ARight, frameColor=(0, 0, 0, 0),
+                text_fg=color, text_align=TextNode.ARight,
+                relief=None, pressEffect=0,
+                command=self._toggle, extraArgs=[name],
             )
             z -= spacing
+
+    def _toggle(self, name):
+        visible = not self._visible[name]
+        self._visible[name] = visible
+        self._buttons[name]["text_fg"] = LAGRANGE_POINT_COLORS[name] if visible else LAGRANGE_POINT_DIM_COLOR
+        self._on_toggle(name, visible)
