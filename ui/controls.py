@@ -3,7 +3,7 @@
 import math
 
 import numpy as np
-from direct.gui.DirectGui import DirectLabel, DirectSlider
+from direct.gui.DirectGui import DirectEntry, DirectLabel, DirectSlider
 from direct.showbase.DirectObject import DirectObject
 from panda3d.core import TextNode
 
@@ -66,21 +66,31 @@ class OrbitCamera(DirectObject):
 
 
 class LabeledSlider:
-    """A DirectSlider with a text label above it showing its current value."""
+    """A DirectSlider with a text label above it and a numeric entry box
+    beside it, so a value can be dragged or typed in directly."""
 
-    def __init__(self, pos, value_range, value, format_value, on_change, page_size=None):
+    def __init__(self, pos, value_range, value, format_value, on_change,
+                 page_size=None, entry_format="{:.2f}"):
         self._format_value = format_value
+        self._entry_format = entry_format
+        self._value_range = value_range
         self._on_change = on_change
 
-        label_pos = (pos[0], pos[1], pos[2] + 0.07)
+        label_pos = (pos[0], pos[1], pos[2] + 0.06)
         self.label = DirectLabel(
             text="", scale=0.045, pos=label_pos, text_fg=(1, 1, 1, 1),
-            frameColor=(0, 0, 0, 0),
+            text_align=TextNode.ALeft, frameColor=(0, 0, 0, 0),
         )
         self.slider = DirectSlider(
             range=value_range, value=value,
             pageSize=page_size or (value_range[1] - value_range[0]) / 20,
-            pos=pos, scale=0.28, command=self._changed,
+            pos=pos, scale=0.22, command=self._changed,
+        )
+        entry_pos = (pos[0] + 0.32, pos[1], pos[2] - 0.02)
+        self.entry = DirectEntry(
+            initialText=entry_format.format(value), scale=0.045, width=6,
+            numLines=1, pos=entry_pos, command=self._entry_submitted,
+            frameColor=(0.15, 0.15, 0.15, 1), text_fg=(1, 1, 1, 1),
         )
         self._refresh_label()
 
@@ -90,37 +100,53 @@ class LabeledSlider:
 
     def _changed(self):
         self._refresh_label()
+        self._refresh_entry()
         self._on_change()
+
+    def _entry_submitted(self, text):
+        try:
+            new_value = float(text)
+        except ValueError:
+            self._refresh_entry()
+            return
+
+        lo, hi = self._value_range
+        self.slider["value"] = max(lo, min(hi, new_value))
+        self._changed()
 
     def _refresh_label(self):
         self.label["text"] = self._format_value(self.value)
 
+    def _refresh_entry(self):
+        self.entry.enterText(self._entry_format.format(self.value))
 
-# (key, label format string, (min, max), default)
+
+# (key, label format string, (min, max), default, entry format string)
 ORBIT_ELEMENT_SPECS = [
-    ("a", "Semi-major axis: {:.0f} km", (6878.0, 56378.0), 42164.0),
-    ("e", "Eccentricity: {:.2f}", (0.0, 0.8), 0.0),
-    ("i", "Inclination: {:.1f} deg", (0.0, 180.0), 0.0),
-    ("raan", "RAAN (Omega): {:.1f} deg", (0.0, 360.0), 0.0),
-    ("argp", "Arg. of periapsis (omega): {:.1f} deg", (0.0, 360.0), 0.0),
-    ("nu", "True anomaly (nu): {:.1f} deg", (0.0, 360.0), 0.0),
+    ("a", "Semi-major axis: {:.0f} km", (6878.0, 56378.0), 42164.0, "{:.0f}"),
+    ("e", "Eccentricity: {:.2f}", (0.0, 0.8), 0.0, "{:.3f}"),
+    ("i", "Inclination: {:.1f} deg", (0.0, 180.0), 0.0, "{:.1f}"),
+    ("raan", "RAAN (Omega): {:.1f} deg", (0.0, 360.0), 0.0, "{:.1f}"),
+    ("argp", "Arg. of periapsis (omega): {:.1f} deg", (0.0, 360.0), 0.0, "{:.1f}"),
+    ("nu", "True anomaly (nu): {:.1f} deg", (0.0, 360.0), 0.0, "{:.1f}"),
 ]
 
 
 class OrbitElementSliders:
     """Sliders for all 6 classical orbital elements, live-updating an orbit."""
 
-    def __init__(self, on_change, defaults=None, top=0.95, spacing=0.14):
+    def __init__(self, on_change, defaults=None, top=0.88, spacing=0.13):
         defaults = defaults or {}
         self._on_change = on_change
         self._sliders = {}
 
         z = top
-        for key, fmt, value_range, default in ORBIT_ELEMENT_SPECS:
+        for key, fmt, value_range, default, entry_fmt in ORBIT_ELEMENT_SPECS:
             self._sliders[key] = LabeledSlider(
                 pos=(-1.0, 0, z), value_range=value_range,
                 value=defaults.get(key, default),
                 format_value=fmt.format, on_change=self._changed,
+                entry_format=entry_fmt,
             )
             z -= spacing
 
@@ -140,7 +166,7 @@ class TimeScaleSlider:
         self._slider = LabeledSlider(
             pos=(-1.0, 0, -0.92), value_range=time_scale_range,
             value=initial_time_scale, format_value="Time scale: {:.0f}x".format,
-            on_change=self._changed, page_size=100,
+            on_change=self._changed, page_size=100, entry_format="{:.0f}",
         )
 
     def _changed(self):
