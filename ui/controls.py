@@ -55,17 +55,22 @@ class OrbitCamera(DirectObject):
         self._apply()
 
     def _update(self, task):
-        mw = self.base.mouseWatcherNode
-        if (self._rotating or self._panning) and mw.hasMouse():
-            mouse = mw.getMouse()
-            if self._last_mouse is not None:
-                dx = mouse.getX() - self._last_mouse.getX()
-                dy = mouse.getY() - self._last_mouse.getY()
-                if self._rotating:
-                    self._rotate(dx, dy)
-                else:
-                    self._pan(dx, dy)
-            self._last_mouse = mouse
+        if self._rotating or self._panning:
+            # Poll the raw OS pointer rather than mouseWatcherNode.getMouse():
+            # the latter can stop updating mid-drag on some Windows setups
+            # even though button up/down events keep arriving correctly.
+            win = self.base.win
+            if win.hasPointer(0):
+                pointer = win.getPointer(0)
+                x, y = pointer.getX(), pointer.getY()
+                if self._last_mouse is not None:
+                    dx = (x - self._last_mouse[0]) / win.getXSize()
+                    dy = -(y - self._last_mouse[1]) / win.getYSize()
+                    if self._rotating:
+                        self._rotate(dx, dy)
+                    else:
+                        self._pan(dx, dy)
+                self._last_mouse = (x, y)
         return task.cont
 
     def _rotate(self, dx, dy):
