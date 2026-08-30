@@ -3,6 +3,7 @@
 import math
 
 import numpy as np
+from direct.gui.DirectCheckButton import DirectCheckButton
 from direct.gui.DirectGui import DirectButton, DirectEntry, DirectLabel, DirectSlider
 from direct.showbase.DirectObject import DirectObject
 from panda3d.core import Point3, TextNode, Vec3
@@ -261,3 +262,31 @@ class LagrangePointLegend:
         self._visible[name] = visible
         self._buttons[name]["text_fg"] = LAGRANGE_POINT_COLORS[name] if visible else LAGRANGE_POINT_DIM_COLOR
         self._on_toggle(name, visible)
+
+
+class TrackedObjectsPanel:
+    """Checklist of tracked objects/orbits — check/uncheck to show/hide each.
+
+    Built incrementally via add_entry() rather than a fixed spec list, so new
+    orbit types (orbit families, transfer trajectories, real satellites, ...)
+    can register themselves as the scene grows, without redesigning this UI."""
+
+    def __init__(self, pos=(-1.0, 0, -0.05), spacing=0.07, title="Tracked Objects"):
+        self._pos = pos
+        self._spacing = spacing
+        self._next_z = pos[2] - 0.08
+
+        DirectLabel(
+            text=title, scale=0.05, pos=(pos[0], pos[1], pos[2]),
+            text_fg=(1, 1, 1, 1), text_align=TextNode.ALeft, frameColor=(0, 0, 0, 0),
+        )
+
+    def add_entry(self, label, on_toggle, initial=True, color=(1, 1, 1, 1)):
+        """Add a checkbox entry. on_toggle(visible) fires when it's clicked."""
+        checkbox = DirectCheckButton(
+            text=label, scale=0.045, pos=(self._pos[0], self._pos[1], self._next_z),
+            text_fg=color, text_align=TextNode.ALeft, indicatorValue=initial,
+            command=lambda value: on_toggle(bool(value)),
+        )
+        self._next_z -= self._spacing
+        return checkbox

@@ -22,6 +22,7 @@ from ui.controls import (
     OrbitElementSliders,
     TelemetryHUD,
     TimeScaleSlider,
+    TrackedObjectsPanel,
 )
 
 KM_TO_UNITS = 1.0 / 1000.0  # 1 scene unit = 1000 km
@@ -68,6 +69,7 @@ class CislunarExplorer(ShowBase):
         earth.reparentTo(self.render)
 
         self.orbit_ring = None
+        self.satellite_orbit_visible = True
         self.satellite = Satellite(
             a=GEO_ALTITUDE_A, e=0.0, i=0.0, raan=0.0, argp=0.0, nu0=0.0,
             mu=EARTH_MU, km_to_units=KM_TO_UNITS,
@@ -78,6 +80,12 @@ class CislunarExplorer(ShowBase):
         self.moon = make_moon(MOON_RADIUS * KM_TO_UNITS)
         self.moon.reparentTo(self.render)
         self._moon_km = to_earth_centered_km(np.array([1 - MU_EM, 0.0, 0.0]), MU_EM)
+
+        self.moon_orbit_ring = make_orbit_ring(
+            a=EARTH_MOON_DISTANCE, e=0.0, i=0.0, raan=0.0, argp=0.0, mu=EARTH_MU,
+            color=(0.6, 0.6, 0.6, 1),
+        )
+        self.moon_orbit_ring.reparentTo(self.render)
 
         lagrange_nondim = lagrange_points(MU_EM)
         self._lagrange_points_km = {
@@ -108,6 +116,14 @@ class CislunarExplorer(ShowBase):
         self.telemetry = TelemetryHUD(EARTH_RADIUS)
         self.lagrange_legend = LagrangePointLegend(on_toggle=self._on_lagrange_toggle)
 
+        self.tracked_objects_panel = TrackedObjectsPanel()
+        self.tracked_objects_panel.add_entry(
+            "Satellite orbit", self._on_satellite_orbit_toggle, color=(1, 1, 0, 1),
+        )
+        self.tracked_objects_panel.add_entry(
+            "Moon orbit", self._on_moon_orbit_toggle, color=(0.7, 0.7, 0.7, 1),
+        )
+
         self.time_scale = DEFAULT_TIME_SCALE
         self.time_slider = TimeScaleSlider(
             TIME_SCALE_RANGE, DEFAULT_TIME_SCALE, self._on_time_scale_changed,
@@ -125,6 +141,19 @@ class CislunarExplorer(ShowBase):
         else:
             marker.hide()
 
+    def _on_satellite_orbit_toggle(self, visible):
+        self.satellite_orbit_visible = visible
+        if visible:
+            self.orbit_ring.show()
+        else:
+            self.orbit_ring.hide()
+
+    def _on_moon_orbit_toggle(self, visible):
+        if visible:
+            self.moon_orbit_ring.show()
+        else:
+            self.moon_orbit_ring.hide()
+
     def _update_synodic_frame(self):
         self.moon.setPos(*(_rotate_z(self._moon_km, self.synodic_theta) * KM_TO_UNITS))
         for name, marker in self.l_point_markers.items():
@@ -136,6 +165,8 @@ class CislunarExplorer(ShowBase):
             self.orbit_ring.removeNode()
         self.orbit_ring = make_orbit_ring(a=a, e=e, i=i, raan=raan, argp=argp, mu=EARTH_MU)
         self.orbit_ring.reparentTo(self.render)
+        if not self.satellite_orbit_visible:
+            self.orbit_ring.hide()
 
     def _on_orbit_elements_changed(self, values):
         a, e = values["a"], values["e"]
