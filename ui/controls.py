@@ -5,38 +5,50 @@ import math
 import numpy as np
 from direct.gui.DirectGui import DirectEntry, DirectLabel, DirectSlider
 from direct.showbase.DirectObject import DirectObject
-from panda3d.core import TextNode
+from panda3d.core import Point3, TextNode, Vec3
 
 
 class OrbitCamera(DirectObject):
-    """Left-drag to orbit, mouse wheel to zoom, around a fixed target point."""
+    """Left-drag to orbit, middle-drag to pan, mouse wheel to zoom — the
+    target point pans freely, so the camera isn't locked to orbiting the
+    origin."""
 
     def __init__(self, base, target=(0, 0, 0), distance=20.0, azimuth=45.0,
                  elevation=30.0, min_distance=2.0, max_distance=500.0):
         self.base = base
-        self.target = target
+        self.target = Point3(*target)
         self.distance = distance
         self.azimuth = azimuth
         self.elevation = elevation
         self.min_distance = min_distance
         self.max_distance = max_distance
-        self._dragging = False
+        self._rotating = False
+        self._panning = False
         self._last_mouse = None
 
-        self.accept("mouse1", self._start_drag)
-        self.accept("mouse1-up", self._stop_drag)
+        self.accept("mouse1", self._start_rotate)
+        self.accept("mouse1-up", self._stop_rotate)
+        self.accept("mouse2", self._start_pan)
+        self.accept("mouse2-up", self._stop_pan)
         self.accept("wheel_up", self._zoom, [0.9])
         self.accept("wheel_down", self._zoom, [1.1])
 
         base.taskMgr.add(self._update, "orbit_camera_update")
         self._apply()
 
-    def _start_drag(self):
-        self._dragging = True
+    def _start_rotate(self):
+        self._rotating = True
         self._last_mouse = None
 
-    def _stop_drag(self):
-        self._dragging = False
+    def _stop_rotate(self):
+        self._rotating = False
+
+    def _start_pan(self):
+        self._panning = True
+        self._last_mouse = None
+
+    def _stop_pan(self):
+        self._panning = False
 
     def _zoom(self, factor):
         self.distance = max(self.min_distance, min(self.max_distance, self.distance * factor))
@@ -44,25 +56,41 @@ class OrbitCamera(DirectObject):
 
     def _update(self, task):
         mw = self.base.mouseWatcherNode
-        if self._dragging and mw.hasMouse():
+        if (self._rotating or self._panning) and mw.hasMouse():
             mouse = mw.getMouse()
             if self._last_mouse is not None:
                 dx = mouse.getX() - self._last_mouse.getX()
                 dy = mouse.getY() - self._last_mouse.getY()
-                self.azimuth -= dx * 180
-                self.elevation = max(-89.0, min(89.0, self.elevation + dy * 180))
-                self._apply()
+                if self._rotating:
+                    self._rotate(dx, dy)
+                else:
+                    self._pan(dx, dy)
             self._last_mouse = mouse
         return task.cont
+
+    def _rotate(self, dx, dy):
+        self.azimuth -= dx * 180
+        self.elevation = max(-89.0, min(89.0, self.elevation + dy * 180))
+        self._apply()
+
+    def _pan(self, dx, dy):
+        quat = self.base.camera.getQuat(self.base.render)
+        right, up = quat.getRight(), quat.getUp()
+        pan_scale = self.distance
+        self.target -= right * dx * pan_scale
+        self.target -= up * dy * pan_scale
+        self._apply()
 
     def _apply(self):
         az = math.radians(self.azimuth)
         el = math.radians(self.elevation)
-        x = self.distance * math.cos(el) * math.cos(az)
-        y = self.distance * math.cos(el) * math.sin(az)
-        z = self.distance * math.sin(el)
-        self.base.camera.setPos(x + self.target[0], y + self.target[1], z + self.target[2])
-        self.base.camera.lookAt(*self.target)
+        offset = Vec3(
+            self.distance * math.cos(el) * math.cos(az),
+            self.distance * math.cos(el) * math.sin(az),
+            self.distance * math.sin(el),
+        )
+        self.base.camera.setPos(self.target + offset)
+        self.base.camera.lookAt(self.target)
 
 
 class LabeledSlider:
