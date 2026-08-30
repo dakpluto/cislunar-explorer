@@ -223,3 +223,25 @@ class TelemetryHUD:
             f"Velocity (km/s): x={v_km_s[0]:7.3f}  y={v_km_s[1]:7.3f}  z={v_km_s[2]:7.3f}\n"
             f"Altitude: {altitude:.1f} km"
         )
+
+
+LAGRANGE_POINT_COLORS = {
+    "L1": (1.0, 0.2, 0.2, 1),
+    "L2": (1.0, 0.6, 0.1, 1),
+    "L3": (1.0, 1.0, 0.2, 1),
+    "L4": (0.2, 1.0, 1.0, 1),
+    "L5": (1.0, 0.2, 1.0, 1),
+}
+
+
+class LagrangePointLegend:
+    """Static legend mapping each Lagrange point marker to its color."""
+
+    def __init__(self, pos=(1.28, 0, 0.6), spacing=0.06):
+        z = pos[2]
+        for name, color in LAGRANGE_POINT_COLORS.items():
+            DirectLabel(
+                text=name, scale=0.045, pos=(pos[0], pos[1], z),
+                text_fg=color, text_align=TextNode.ARight, frameColor=(0, 0, 0, 0),
+            )
+            z -= spacing

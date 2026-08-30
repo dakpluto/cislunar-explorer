@@ -1,23 +1,42 @@
-"""Panda3D app entry point — Milestone 4: orbit camera and live orbital-element
-sliders, on top of the Earth/ring/satellite scene."""
+"""Panda3D app entry point — Phase 1 (Earth/ring/satellite/camera/sliders) plus
+Phase 2a: the Moon and the 5 Lagrange points, rotating with the Earth-Moon
+synodic frame."""
 
 import math
 
 import numpy as np
 from direct.showbase.ShowBase import ShowBase
-from panda3d.core import AmbientLight, ClockObject, DirectionalLight, LineSegs, NodePath
+from panda3d.core import AmbientLight, ClockObject, DirectionalLight, LineSegs, NodePath, Vec4
 
-from physics.constants import EARTH_MU, EARTH_RADIUS
+from physics.constants import EARTH_MOON_DISTANCE, EARTH_MU, EARTH_RADIUS, MOON_RADIUS, MU_EM
+from physics.cr3bp import lagrange_points, mean_motion, to_earth_centered_km
 from physics.kepler import elements_to_state
 from scene.earth import make_earth
+from scene.geometry import make_uv_sphere
+from scene.moon import make_moon
 from scene.satellite import Satellite
-from ui.controls import OrbitCamera, OrbitElementSliders, TelemetryHUD, TimeScaleSlider
+from ui.controls import (
+    LAGRANGE_POINT_COLORS,
+    LagrangePointLegend,
+    OrbitCamera,
+    OrbitElementSliders,
+    TelemetryHUD,
+    TimeScaleSlider,
+)
 
 KM_TO_UNITS = 1.0 / 1000.0  # 1 scene unit = 1000 km
 GEO_ALTITUDE_A = 42164.0  # km, circular geostationary radius
 DEFAULT_TIME_SCALE = 2000.0  # simulated seconds per real second
+LAGRANGE_MARKER_RADIUS = 3.0  # scene units
 
 TIME_SCALE_RANGE = (0.0, 20000.0)  # 0 = paused
+
+
+def _rotate_z(vec, theta):
+    """Rotate a 3-vector about the z-axis by theta radians."""
+    c, s = math.cos(theta), math.sin(theta)
+    x, y, z = vec
+    return np.array([c * x - s * y, s * x + c * y, z])
 
 
 def make_orbit_ring(a, e, i, raan, argp, mu, segments=180, color=(1, 1, 0, 1)):
@@ -56,10 +75,30 @@ class CislunarExplorer(ShowBase):
         self.satellite.node.reparentTo(self.render)
         self._rebuild_ring(GEO_ALTITUDE_A, 0.0, 0.0, 0.0, 0.0)
 
+        self.moon = make_moon(MOON_RADIUS * KM_TO_UNITS)
+        self.moon.reparentTo(self.render)
+        self._moon_km = to_earth_centered_km(np.array([1 - MU_EM, 0.0, 0.0]), MU_EM)
+
+        lagrange_nondim = lagrange_points(MU_EM)
+        self._lagrange_points_km = {
+            name: to_earth_centered_km(point, MU_EM) for name, point in lagrange_nondim.items()
+        }
+        self.l_point_markers = {}
+        for name, color in LAGRANGE_POINT_COLORS.items():
+            marker = make_uv_sphere(LAGRANGE_MARKER_RADIUS, stacks=12, slices=16, name=name)
+            marker.setColor(Vec4(*color))
+            marker.reparentTo(self.render)
+            self.l_point_markers[name] = marker
+
+        self.synodic_theta = 0.0
+        self._update_synodic_frame()
+
         self._setup_lighting()
 
-        camera_distance = GEO_ALTITUDE_A * KM_TO_UNITS * 2.2
-        self.orbit_camera = OrbitCamera(self, distance=camera_distance, azimuth=45.0, elevation=30.0)
+        camera_distance = EARTH_MOON_DISTANCE * KM_TO_UNITS * 1.3
+        self.orbit_camera = OrbitCamera(
+            self, distance=camera_distance, azimuth=45.0, elevation=30.0, max_distance=2000.0,
+        )
 
         self.orbit_sliders = OrbitElementSliders(
             on_change=self._on_orbit_elements_changed,
@@ -67,16 +106,23 @@ class CislunarExplorer(ShowBase):
         )
 
         self.telemetry = TelemetryHUD(EARTH_RADIUS)
+        self.lagrange_legend = LagrangePointLegend()
 
         self.time_scale = DEFAULT_TIME_SCALE
         self.time_slider = TimeScaleSlider(
             TIME_SCALE_RANGE, DEFAULT_TIME_SCALE, self._on_time_scale_changed,
         )
 
-        self.taskMgr.add(self._update_satellite, "update_satellite")
+        self.taskMgr.add(self._update, "update_scene")
 
     def _on_time_scale_changed(self, time_scale):
         self.time_scale = time_scale
+
+    def _update_synodic_frame(self):
+        self.moon.setPos(*(_rotate_z(self._moon_km, self.synodic_theta) * KM_TO_UNITS))
+        for name, marker in self.l_point_markers.items():
+            point_km = self._lagrange_points_km[name]
+            marker.setPos(*(_rotate_z(point_km, self.synodic_theta) * KM_TO_UNITS))
 
     def _rebuild_ring(self, a, e, i, raan, argp):
         if self.orbit_ring is not None:
@@ -101,10 +147,15 @@ class CislunarExplorer(ShowBase):
 
         self._rebuild_ring(a, e, i, raan, argp)
 
-    def _update_satellite(self, task):
+    def _update(self, task):
         dt_sim = ClockObject.getGlobalClock().getDt() * self.time_scale
+
         self.satellite.update(dt_sim)
         self.telemetry.update(self.satellite.r_km, self.satellite.v_km_s)
+
+        self.synodic_theta += dt_sim * mean_motion()
+        self._update_synodic_frame()
+
         return task.cont
 
     def _setup_lighting(self):
